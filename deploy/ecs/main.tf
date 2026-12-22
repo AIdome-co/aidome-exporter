@@ -4,6 +4,9 @@ data "aws_partition" "current" {}
 locals {
   port = 9877
 
+  # The port in aidome_url; 443 when it names none.
+  aidome_port = try(tonumber(regex("^https://(?:\\[[^\\]]*\\]|[^/:]*):([0-9]+)", var.aidome_url)[0]), 443)
+
   # Account, region and repository of an image in private ECR; empty otherwise.
   ecr = regexall("^([0-9]{12})\\.dkr\\.ecr\\.([a-z0-9-]+)\\.amazonaws\\.com/([^:@]+)", var.image)
 
@@ -142,14 +145,25 @@ resource "aws_vpc_security_group_ingress_rule" "scrape" {
   to_port                      = local.port
 }
 
-# AIdome, the image registry and AWS APIs are all reached over HTTPS. DNS to the
-# VPC resolver is not subject to security groups.
+# The image registry and AWS APIs are reached on 443, and so is AIdome unless its
+# URL names another port. DNS to the VPC resolver is not subject to security
+# groups.
 resource "aws_vpc_security_group_egress_rule" "https" {
   security_group_id = aws_security_group.this.id
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
+}
+
+resource "aws_vpc_security_group_egress_rule" "aidome" {
+  count = local.aidome_port == 443 ? 0 : 1
+
+  security_group_id = aws_security_group.this.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "tcp"
+  from_port         = local.aidome_port
+  to_port           = local.aidome_port
 }
 
 resource "aws_service_discovery_service" "this" {

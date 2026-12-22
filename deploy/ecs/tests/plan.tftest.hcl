@@ -28,6 +28,21 @@ run "defaults" {
     condition     = length(aws_service_discovery_service.this) == 0
     error_message = "service discovery is off by default"
   }
+  assert {
+    condition     = length(aws_vpc_security_group_egress_rule.aidome) == 0
+    error_message = "port 443 needs no rule of its own"
+  }
+}
+
+run "aidome_on_another_port" {
+  command = plan
+  variables {
+    aidome_url = "https://aidome.example.com:8443/base"
+  }
+  assert {
+    condition     = aws_vpc_security_group_egress_rule.aidome[0].from_port == 8443
+    error_message = "the AIdome port must be reachable"
+  }
 }
 
 run "private_ecr_image" {
