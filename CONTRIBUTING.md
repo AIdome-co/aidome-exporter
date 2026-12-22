@@ -12,6 +12,10 @@ make test
 
 `make help` lists the other targets.
 
+To build and try the release files, install Docker and
+[GoReleaser](https://goreleaser.com/install/), then run `make snapshot` and
+`test/install/run.sh compose`.
+
 ## Pull requests
 
 - Branch from `main` and keep each pull request to one change.

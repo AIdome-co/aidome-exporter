@@ -1,0 +1,40 @@
+# Needs systemd 247 or newer for LoadCredential.
+[Unit]
+Description=AIdome Prometheus exporter
+Documentation=https://github.com/AIdome-co/aidome-exporter
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/aidome-exporter/aidome-exporter.env
+# The key file stays readable by root only; the service gets a private copy.
+LoadCredential=key:/etc/aidome-exporter/key
+Environment=AIDOME_KEY_FILE=/run/credentials/aidome-exporter.service/key
+ExecStart=/usr/bin/aidome-exporter $EXPORTER_ARGS
+Restart=on-failure
+RestartSec=5s
+
+DynamicUser=yes
+CapabilityBoundingSet=
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
