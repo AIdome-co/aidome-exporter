@@ -5,7 +5,11 @@
   "include-component-in-tag": false,
   "packages": {
     ".": {
-      "initial-version": "0.1.0"
+      "initial-version": "0.1.0",
+      "extra-files": [
+        { "type": "generic", "path": "deploy/helm/aidome-exporter/Chart.yaml" },
+        { "type": "generic", "path": "deploy/argocd/application.yaml" }
+      ]
     }
   }
 }

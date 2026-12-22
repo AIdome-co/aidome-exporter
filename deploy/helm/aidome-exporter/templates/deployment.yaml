@@ -1,0 +1,138 @@
+{{- if not .Values.aidome.existingSecret }}
+{{- fail "set aidome.existingSecret to the Secret that holds the organization key" }}
+{{- end }}
+{{- if and (not .Values.aidome.url) (not .Values.config) }}
+{{- fail "set aidome.url to your AIdome address" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "aidome-exporter.name" . }}
+  labels: {{- include "aidome-exporter.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "aidome-exporter.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "aidome-exporter.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        # Restart when the configuration changes.
+        checksum/config: {{ toYaml .Values.config | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "aidome-exporter.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: exporter
+          {{- if .Values.image.digest }}
+          image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
+          {{- else }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          {{- end }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            {{- if .Values.aidome.allowHttp }}
+            - --aidome.allow-http
+            {{- end }}
+            {{- if .Values.config }}
+            - --config.file=/etc/aidome-exporter/config/config.yaml
+            {{- end }}
+            {{- if .Values.webConfig.existingSecret }}
+            - --web.config.file=/etc/aidome-exporter/web/web.yml
+            {{- end }}
+            {{- with .Values.extraArgs }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          env:
+            {{- with .Values.aidome.url }}
+            - name: AIDOME_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if not .Values.config }}
+            - name: AIDOME_KEY_FILE
+              value: /etc/aidome-exporter/keys/{{ .Values.aidome.secretKey }}
+            {{- end }}
+            {{- if .Values.aidome.caSecret.name }}
+            - name: AIDOME_CA_FILE
+              value: /etc/aidome-exporter/ca/{{ .Values.aidome.caSecret.key }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: metrics
+              containerPort: 9877
+          # The binary checks itself, so probes work with TLS or a password on.
+          livenessProbe:
+            exec:
+              command: [/usr/bin/aidome-exporter, healthcheck]
+            periodSeconds: 30
+            timeoutSeconds: 10
+          readinessProbe:
+            exec:
+              command: [/usr/bin/aidome-exporter, healthcheck, "--url=http://127.0.0.1:9877/-/ready"]
+            periodSeconds: 10
+            timeoutSeconds: 10
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: keys
+              mountPath: /etc/aidome-exporter/keys
+              readOnly: true
+            {{- if .Values.config }}
+            - name: config
+              mountPath: /etc/aidome-exporter/config
+              readOnly: true
+            {{- end }}
+            {{- if .Values.aidome.caSecret.name }}
+            - name: ca
+              mountPath: /etc/aidome-exporter/ca
+              readOnly: true
+            {{- end }}
+            {{- if .Values.webConfig.existingSecret }}
+            - name: web
+              mountPath: /etc/aidome-exporter/web
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: keys
+          secret:
+            secretName: {{ .Values.aidome.existingSecret }}
+        {{- if .Values.config }}
+        - name: config
+          configMap:
+            name: {{ include "aidome-exporter.name" . }}
+        {{- end }}
+        {{- if .Values.aidome.caSecret.name }}
+        - name: ca
+          secret:
+            secretName: {{ .Values.aidome.caSecret.name }}
+        {{- end }}
+        {{- if .Values.webConfig.existingSecret }}
+        - name: web
+          secret:
+            secretName: {{ .Values.webConfig.existingSecret }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}

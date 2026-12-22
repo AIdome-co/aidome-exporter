@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["aidome"],
+  "properties": {
+    "image": {
+      "type": "object",
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string" },
+        "digest": { "type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$" },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "aidome": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": { "type": "string" },
+        "existingSecret": { "type": "string" },
+        "secretKey": { "type": "string", "minLength": 1 },
+        "allowHttp": { "type": "boolean" },
+        "caSecret": { "type": "object" }
+      }
+    },
+    "config": { "type": "object" },
+    "webConfig": {
+      "type": "object",
+      "properties": {
+        "existingSecret": { "type": "string" },
+        "scheme": { "enum": ["http", "https"] }
+      }
+    },
+    "extraArgs": { "type": "array", "items": { "type": "string" } },
+    "service": {
+      "type": "object",
+      "properties": { "port": { "type": "integer", "minimum": 1, "maximum": 65535 } }
+    }
+  }
+}

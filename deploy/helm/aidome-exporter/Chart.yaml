@@ -1,0 +1,10 @@
+apiVersion: v2
+name: aidome-exporter
+description: Prometheus exporter for the AIdome Telemetry API.
+type: application
+version: 0.1.0 # x-release-please-version
+appVersion: "0.1.0" # x-release-please-version
+home: https://github.com/AIdome-co/aidome-exporter
+sources:
+  - https://github.com/AIdome-co/aidome-exporter
+kubeVersion: ">=1.25.0-0"

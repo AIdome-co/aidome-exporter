@@ -1,0 +1,26 @@
+# An Argo CD application for the published chart. Create the namespace and the
+# key Secret first. A private registry has to be added to Argo CD as an OCI Helm
+# repository.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aidome-exporter
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: ghcr.io/aidome-co/charts
+    chart: aidome-exporter
+    targetRevision: 0.1.0 # x-release-please-version
+    helm:
+      valuesObject:
+        aidome:
+          url: https://aidome.example.com
+          existingSecret: aidome-exporter-key
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

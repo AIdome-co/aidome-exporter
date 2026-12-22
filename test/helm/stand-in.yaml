@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stand-in
+spec:
+  selector:
+    matchLabels: {app: stand-in}
+  template:
+    metadata:
+      labels: {app: stand-in}
+    spec:
+      containers:
+        - name: api
+          image: mirror.gcr.io/library/python:3.13-alpine
+          command: [python3, /app/fake_aidome.py, "8080", "0.0.0.0", /app/v1.example.json]
+          readinessProbe:
+            tcpSocket: {port: 8080}
+          volumeMounts:
+            - {name: app, mountPath: /app}
+      volumes:
+        - name: app
+          configMap: {name: stand-in}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stand-in
+spec:
+  selector: {app: stand-in}
+  ports:
+    - port: 8080

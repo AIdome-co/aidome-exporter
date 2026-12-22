@@ -1,0 +1,108 @@
+# One replica is run on purpose: two would read AIdome twice and publish the
+# same series twice.
+
+image:
+  repository: ghcr.io/aidome-co/aidome-exporter
+  # Empty uses the chart's appVersion.
+  tag: ""
+  # Set to sha256:... to pin the exact image.
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+aidome:
+  # Your AIdome address, for example https://aidome.example.com
+  url: ""
+  # A Secret you create that holds the organization key, or one key per
+  # organization. Its entries are mounted under /etc/aidome-exporter/keys.
+  # Keys are not accepted as chart values, which Helm stores in the release.
+  existingSecret: ""
+  # The entry to read when `config` is empty.
+  secretKey: key
+  # Send the key over plain HTTP. Only for test setups.
+  allowHttp: false
+  # A Secret with a certificate authority to trust for AIdome.
+  caSecret:
+    name: ""
+    key: ca.crt
+
+# The exporter's configuration file, for several organizations or a metric
+# allowlist. Example:
+#
+# config:
+#   targets:
+#     - name: sales
+#       key_file: /etc/aidome-exporter/keys/sales
+#     - name: support
+#       key_file: /etc/aidome-exporter/keys/support
+config: {}
+
+# A Secret holding web.yml, and any certificates it names, for TLS or a password
+# on /metrics. See the Prometheus exporter-toolkit documentation.
+webConfig:
+  existingSecret: ""
+  # The scheme Prometheus uses once web.yml turns TLS on: http or https.
+  scheme: http
+
+# More command-line flags, for example --poll.interval=120s
+extraArgs: []
+# More environment variables, for example HTTPS_PROXY.
+extraEnv: []
+
+service:
+  type: ClusterIP
+  port: 9877
+  annotations: {}
+
+# Needs the Prometheus Operator.
+serviceMonitor:
+  enabled: false
+  interval: 60s
+  labels: {}
+  tlsConfig: {}
+  basicAuth: {}
+
+# Needs the Prometheus Operator.
+prometheusRule:
+  enabled: false
+  labels: {}
+  # Warn this many days before a key expires.
+  keyExpiryDays: 14
+
+networkPolicy:
+  enabled: false
+  # Who may reach the metrics port. Empty allows any source.
+  ingressFrom: []
+  # Ports AIdome (or your proxy) listens on. DNS is always allowed.
+  egressPorts: [443]
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+
+# No user or group ID is set, so OpenShift can assign one. The image itself runs
+# as a non-root user.
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""
