@@ -22,9 +22,12 @@ Before turning a target on:
 - **Docker Hub and Quay.io:** create the `aidome-exporter` repository, public,
   and a token that can write to it.
 - **Amazon ECR Public:** create the `aidome-exporter` repository, and an IAM role
-  that trusts GitHub's OpenID Connect provider for
-  `repo:AIdome-co/aidome-exporter:ref:refs/heads/main` only, allowed to push to
-  that repository (`sts:GetServiceBearerToken` and
+  that trusts GitHub's OpenID Connect provider for this subject only:
+  `repo:AIdome-co@218230882/aidome-exporter@1500469020:ref:refs/heads/main`.
+  The numbers are the organization and repository IDs, which GitHub
+  [adds to the subject](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims)
+  of newer repositories; a fork has its own. Allow the role to push to that
+  repository (`sts:GetServiceBearerToken` and
   `ecr-public:GetAuthorizationToken` are needed to sign in).
 - **Artifact Hub:** add a Helm repository with the URL
   `oci://ghcr.io/aidome-co/charts/aidome-exporter`, and copy its ID. The chart
