@@ -34,6 +34,7 @@ with a desired count of 1.
 
 - The task needs a route to AIdome and to the image registry, through a NAT
   gateway or a public address.
-- To use ECR, copy the image there and set `image`.
+- To use ECR, copy the image there and set `image`. The execution role then gets
+  pull rights on that repository.
 - The key is read when the task starts. After rotating it, run
   `aws ecs update-service --force-new-deployment`.
