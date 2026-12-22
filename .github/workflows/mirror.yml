@@ -1,0 +1,150 @@
+# Copies a release to the other places people look for it. Each target stays
+# off until its settings exist; docs/releasing.md lists them. The release
+# workflow calls this, and it can be run by hand for an existing tag, for
+# example after adding a target.
+name: Mirror release
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: false
+      QUAY_TOKEN:
+        required: false
+      CLOUDSMITH_API_KEY:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v0.1.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: Images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+      id-token: write # keyless signing, and signing in to AWS
+    env:
+      TAG: ${{ inputs.tag }}
+      SOURCE: ghcr.io/aidome-co/aidome-exporter
+      SIGN: ${{ !github.event.repository.private }}
+      DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+      DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE || vars.DOCKERHUB_USERNAME }}
+      QUAY_USERNAME: ${{ vars.QUAY_USERNAME }}
+      QUAY_NAMESPACE: ${{ vars.QUAY_NAMESPACE }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      ECR_PUBLIC_ALIAS: ${{ vars.ECR_PUBLIC_ALIAS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+          # An older release must not move "latest" or MAJOR.MINOR backwards.
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')
+          line=${TAG%.*}
+          newest_in_line=$(grep -E "^${line//./\\.}\.[0-9]+$" <<< "$releases" | sort -V | tail -n 1 || true)
+          flags=""
+          if [[ $newest_in_line == "$TAG" ]]; then flags="--minor"; fi
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ $latest == "$TAG" ]]; then flags="$flags --latest"; fi
+          echo "TAG_FLAGS=$flags" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: env.SIGN == 'true'
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Docker Hub
+        if: ${{ !cancelled() && env.DOCKERHUB_USERNAME != '' }}
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          read -ra flags <<< "$TAG_FLAGS"
+          scripts/mirror-image.sh "$SOURCE" "docker.io/$DOCKERHUB_NAMESPACE/aidome-exporter" "$VERSION" "${flags[@]}"
+      - name: Quay.io
+        if: ${{ !cancelled() && env.QUAY_USERNAME != '' }}
+        env:
+          QUAY_TOKEN: ${{ secrets.QUAY_TOKEN }}
+        run: |
+          echo "$QUAY_TOKEN" | docker login quay.io --username "$QUAY_USERNAME" --password-stdin
+          # A robot account is named "namespace+robot".
+          namespace=${QUAY_NAMESPACE:-${QUAY_USERNAME%%+*}}
+          read -ra flags <<< "$TAG_FLAGS"
+          scripts/mirror-image.sh "$SOURCE" "quay.io/$namespace/aidome-exporter" "$VERSION" "${flags[@]}"
+      - name: Sign in to AWS
+        if: ${{ !cancelled() && env.AWS_ROLE_ARN != '' && env.ECR_PUBLIC_ALIAS != '' }}
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: us-east-1 # ECR Public is only managed here
+      - name: Amazon ECR Public
+        if: ${{ !cancelled() && env.AWS_ROLE_ARN != '' && env.ECR_PUBLIC_ALIAS != '' }}
+        run: |
+          aws ecr-public get-login-password --region us-east-1 |
+            docker login public.ecr.aws --username AWS --password-stdin
+          read -ra flags <<< "$TAG_FLAGS"
+          scripts/mirror-image.sh "$SOURCE" "public.ecr.aws/$ECR_PUBLIC_ALIAS/aidome-exporter" "$VERSION" "${flags[@]}"
+
+  packages:
+    name: apt and yum repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.tag }}
+      CLOUDSMITH_REPOSITORY: ${{ vars.CLOUDSMITH_REPOSITORY }}
+    steps:
+      - name: Upload deb and rpm packages to Cloudsmith
+        if: env.CLOUDSMITH_REPOSITORY != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.deb' --pattern '*.rpm'
+          pipx install cloudsmith-cli==1.32.3
+          for file in *.deb *.rpm; do
+            # --republish lets a failed run be repeated.
+            cloudsmith push "${file##*.}" "$CLOUDSMITH_REPOSITORY/any-distro/any-version" "$file" --republish
+          done
+
+  artifacthub:
+    name: Artifact Hub ownership
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    env:
+      REPOSITORY_ID: ${{ vars.ARTIFACTHUB_REPOSITORY_ID }}
+    steps:
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
+        if: env.REPOSITORY_ID != ''
+      - name: Publish the repository metadata next to the chart
+        if: env.REPOSITORY_ID != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "repositoryID: $REPOSITORY_ID" > artifacthub-repo.yml
+          echo "$GH_TOKEN" | oras login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          oras push ghcr.io/aidome-co/charts/aidome-exporter:artifacthub.io \
+            --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
+            artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
