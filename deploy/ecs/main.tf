@@ -1,7 +1,24 @@
 data "aws_region" "current" {}
+data "aws_partition" "current" {}
 
 locals {
   port = 9877
+
+  # Account, region and repository of an image in private ECR; empty otherwise.
+  ecr = regexall("^([0-9]{12})\\.dkr\\.ecr\\.([a-z0-9-]+)\\.amazonaws\\.com/([^:@]+)", var.image)
+
+  ecr_statements = flatten([for parts in local.ecr : [
+    {
+      Effect   = "Allow"
+      Action   = ["ecr:GetAuthorizationToken"]
+      Resource = "*" # this action has no resource level
+    },
+    {
+      Effect   = "Allow"
+      Action   = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
+      Resource = "arn:${data.aws_partition.current.partition}:ecr:${parts[1]}:${parts[0]}:repository/${parts[2]}"
+    },
+  ]])
 }
 
 resource "aws_cloudwatch_log_group" "this" {
@@ -55,6 +72,7 @@ resource "aws_iam_role_policy" "execution" {
         Action   = ["kms:Decrypt"]
         Resource = var.key_kms_key_arn
       }],
+      local.ecr_statements,
     )
   })
 }

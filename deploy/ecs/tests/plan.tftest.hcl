@@ -30,6 +30,29 @@ run "defaults" {
   }
 }
 
+run "private_ecr_image" {
+  command = plan
+  variables {
+    image = "123456789012.dkr.ecr.eu-west-1.amazonaws.com/mirror/aidome-exporter:1.0.0"
+  }
+  assert {
+    condition     = length(local.ecr_statements) == 2
+    error_message = "the execution role must be able to pull from ECR"
+  }
+  assert {
+    condition     = endswith(local.ecr_statements[1].Resource, ":ecr:eu-west-1:123456789012:repository/mirror/aidome-exporter")
+    error_message = "pull rights are limited to the one repository"
+  }
+}
+
+run "other_registry" {
+  command = plan
+  assert {
+    condition     = length(local.ecr_statements) == 0
+    error_message = "no ECR rights for another registry"
+  }
+}
+
 run "key_given_as_a_value" {
   command = plan
   variables {
