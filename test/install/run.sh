@@ -28,6 +28,9 @@ trap cleanup EXIT
 
 python3 "$root/test/install/fake_aidome.py" 18081 &
 pids+=($!)
+# The exporter reads as soon as it starts and backs off after a failure, so the
+# stand-in has to be listening first. Without a key it answers 401.
+curl -s --noproxy '*' --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null "$api"
 
 # Succeeds once the exporter has read the stand-in AIdome.
 check() {
