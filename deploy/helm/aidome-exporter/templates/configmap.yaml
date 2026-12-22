@@ -1,0 +1,16 @@
+{{- if .Values.config }}
+{{- $config := deepCopy .Values.config }}
+{{- if not $config.targets }}
+{{- /* The exporter takes keys from the file's targets, so name the mounted one. */}}
+{{- $key := printf "/etc/aidome-exporter/keys/%s" .Values.aidome.secretKey }}
+{{- $_ := set $config "targets" (list (dict "name" "default" "key_file" $key)) }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "aidome-exporter.name" . }}
+  labels: {{- include "aidome-exporter.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- toYaml $config | nindent 4 }}
+{{- end }}

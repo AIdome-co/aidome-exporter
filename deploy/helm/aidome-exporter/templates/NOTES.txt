@@ -1,0 +1,8 @@
+Check that the exporter is reading AIdome:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "aidome-exporter.name" . }} 9877:{{ .Values.service.port }}
+  curl -s {{ .Values.webConfig.scheme }}://127.0.0.1:9877/metrics | grep aidome_exporter_up
+
+A value of 1 means it has current data. With 0, read the logs:
+
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "aidome-exporter.name" . }}

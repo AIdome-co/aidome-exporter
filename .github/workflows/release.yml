@@ -80,3 +80,15 @@ jobs:
             scripts/offline-bundle.sh "$version" "$arch"
           done
           gh release upload "$TAG" dist/*_offline_*
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.2
+      - name: Publish the Helm chart
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          helm package deploy/helm/aidome-exporter --destination dist/chart
+          echo "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          helm push dist/chart/*.tgz oci://ghcr.io/aidome-co/charts
+          # Also attached to the release, for clusters without registry access.
+          gh release upload "$TAG" dist/chart/*.tgz

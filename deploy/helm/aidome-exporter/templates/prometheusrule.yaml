@@ -1,0 +1,37 @@
+{{- if .Values.prometheusRule.enabled }}
+{{- $job := include "aidome-exporter.name" . }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $job }}
+  labels:
+    {{- include "aidome-exporter.labels" . | nindent 4 }}
+    {{- with .Values.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: aidome-exporter
+      rules:
+        - alert: AidomeExporterMissing
+          expr: absent(aidome_exporter_up{job="{{ $job }}"})
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Prometheus gets nothing from the AIdome exporter.
+        - alert: AidomeExporterNoData
+          expr: aidome_exporter_up{job="{{ $job }}"} == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The exporter has no current values from AIdome for target {{ "{{ $labels.target }}" }}."
+        - alert: AidomeKeyExpiresSoon
+          expr: aidome_exporter_token_expiry_timestamp_seconds{job="{{ $job }}"} - time() < {{ mul .Values.prometheusRule.keyExpiryDays 86400 }}
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "The AIdome key of target {{ "{{ $labels.target }}" }} expires soon."
+{{- end }}
