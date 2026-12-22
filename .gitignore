@@ -17,3 +17,9 @@ coverage.out
 .vscode/
 .DS_Store
 /deploy/compose/secrets/
+
+# Terraform
+.terraform/
+.terraform.lock.hcl
+*.tfstate*
+*.tfvars
