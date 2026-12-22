@@ -1,0 +1,42 @@
+{
+  "family": "aidome-exporter",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "256",
+  "memory": "512",
+  "executionRoleArn": "arn:aws:iam::ACCOUNT_ID:role/aidome-exporter-execution",
+  "runtimePlatform": { "operatingSystemFamily": "LINUX", "cpuArchitecture": "X86_64" },
+  "containerDefinitions": [
+    {
+      "name": "exporter",
+      "image": "ghcr.io/aidome-co/aidome-exporter:VERSION",
+      "essential": true,
+      "user": "65532:65532",
+      "readonlyRootFilesystem": true,
+      "linuxParameters": { "capabilities": { "drop": ["ALL"] } },
+      "portMappings": [{ "containerPort": 9877, "protocol": "tcp" }],
+      "environment": [{ "name": "AIDOME_URL", "value": "https://aidome.example.com" }],
+      "secrets": [
+        {
+          "name": "AIDOME_KEY",
+          "valueFrom": "arn:aws:secretsmanager:REGION:ACCOUNT_ID:secret:aidome-exporter-key"
+        }
+      ],
+      "healthCheck": {
+        "command": ["CMD", "/usr/bin/aidome-exporter", "healthcheck"],
+        "interval": 30,
+        "timeout": 10,
+        "retries": 3,
+        "startPeriod": 10
+      },
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/aidome-exporter",
+          "awslogs-region": "REGION",
+          "awslogs-stream-prefix": "exporter"
+        }
+      }
+    }
+  ]
+}

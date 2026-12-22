@@ -8,7 +8,8 @@
       "initial-version": "0.1.0",
       "extra-files": [
         { "type": "generic", "path": "deploy/helm/aidome-exporter/Chart.yaml" },
-        { "type": "generic", "path": "deploy/argocd/application.yaml" }
+        { "type": "generic", "path": "deploy/argocd/application.yaml" },
+        { "type": "generic", "path": "deploy/ecs/variables.tf" }
       ]
     }
   }
