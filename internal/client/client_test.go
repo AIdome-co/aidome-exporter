@@ -109,11 +109,27 @@ func TestFetchStatusErrors(t *testing.T) {
 	}
 }
 
+// doc is a v1 document with the given metrics field.
+func doc(metrics string) string {
+	return `{"schema_version":1,"organization_id":"a","generated_at":"2026-01-01T00:00:00Z","key":{"id":"k"},` + metrics + `}`
+}
+
+func TestFetchAcceptsEmptyMetrics(t *testing.T) {
+	s := server(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(doc(`"metrics":[]`))) })
+	if _, err := newClient(t, s.URL, "").Fetch(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFetchRejectsUnusableDocuments(t *testing.T) {
 	for name, body := range map[string]string{
 		"not json":       "hello",
 		"future version": `{"schema_version":2,"organization_id":"a"}`,
 		"no org":         `{"schema_version":1}`,
+		"only the org":   `{"schema_version":1,"organization_id":"a"}`,
+		"no metrics":     doc(`"metrics":null`),
+		"no series":      doc(`"metrics":[{"name":"aidome_x","type":"counter","label_names":[]}]`),
+		"no value":       doc(`"metrics":[{"name":"aidome_x","type":"counter","label_names":[],"series":[{"labels":{}}]}]`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := server(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) })

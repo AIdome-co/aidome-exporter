@@ -155,8 +155,8 @@ func (c *Client) Fetch(ctx context.Context, etag string) (Result, error) {
 			ErrInvalidResponse, doc.SchemaVersion, contract.SchemaVersion,
 		)
 	}
-	if doc.OrganizationID == "" {
-		return Result{}, fmt.Errorf("%w: no organization_id", ErrInvalidResponse)
+	if err := doc.Validate(); err != nil {
+		return Result{}, fmt.Errorf("%w: %w", ErrInvalidResponse, err)
 	}
 	return Result{Document: &doc, ETag: resp.Header.Get("ETag")}, nil
 }
