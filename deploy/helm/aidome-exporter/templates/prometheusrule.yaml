@@ -27,6 +27,13 @@ spec:
             severity: warning
           annotations:
             summary: "The exporter has no current values from AIdome for target {{ "{{ $labels.target }}" }}."
+        - alert: AidomeTotalsNotUpdating
+          expr: time() - aidome_exporter_rollup_updated_timestamp_seconds{job="{{ $job }}"} > 900
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "AIdome has not updated the totals of target {{ "{{ $labels.target }}" }} for 15 minutes."
         - alert: AidomeKeyExpiresSoon
           expr: aidome_exporter_token_expiry_timestamp_seconds{job="{{ $job }}"} - time() < {{ mul .Values.prometheusRule.keyExpiryDays 86400 }}
           for: 1h

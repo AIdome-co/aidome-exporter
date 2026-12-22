@@ -42,6 +42,8 @@ spec:
           {{- end }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
+            # Loopback only, for the readiness probe: it cannot sign in.
+            - --health.listen-address=127.0.0.1:9878
             {{- if .Values.aidome.allowHttp }}
             - --aidome.allow-http
             {{- end }}
@@ -81,7 +83,7 @@ spec:
             timeoutSeconds: 10
           readinessProbe:
             exec:
-              command: [/usr/bin/aidome-exporter, healthcheck, "--url=http://127.0.0.1:9877/-/ready"]
+              command: [/usr/bin/aidome-exporter, healthcheck, "--url=http://127.0.0.1:9878/-/ready"]
             periodSeconds: 10
             timeoutSeconds: 10
           resources: {{- toYaml .Values.resources | nindent 12 }}

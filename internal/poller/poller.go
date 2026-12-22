@@ -32,6 +32,9 @@ var Reasons = []string{ReasonAuth, ReasonRateLimited, ReasonHTTP, ReasonNetwork,
 // maxBackoff is the longest wait after repeated failures.
 const maxBackoff = 5 * time.Minute
 
+// maxRetryAfter is the longest wait AIdome can ask for with Retry-After.
+const maxRetryAfter = time.Hour
+
 // Fetcher reads the document. *client.Client implements it.
 type Fetcher interface {
 	Fetch(ctx context.Context, etag string) (client.Result, error)
@@ -46,6 +49,7 @@ type State struct {
 	Document *contract.Document
 	// Attempted is true once a first poll has finished, whatever its outcome.
 	Attempted    bool
+	Polls        float64
 	CacheAge     time.Duration
 	HasCache     bool
 	Duration     time.Duration
@@ -74,6 +78,7 @@ type Poller struct {
 	fetchedAt    time.Time
 	etag         string
 	attempted    bool
+	polls        float64
 	duration     time.Duration
 	failures     int
 	errors       map[string]float64
@@ -130,6 +135,7 @@ func (p *Poller) Poll(ctx context.Context) time.Duration {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.attempted = true
+	p.polls++
 	p.duration = end.Sub(start)
 	log := p.opts.Logger.With("target", p.opts.Target)
 
@@ -168,7 +174,8 @@ func (p *Poller) failed(log *slog.Logger, err error) time.Duration {
 
 	wait := p.opts.Interval << min(p.failures, 6)
 	wait = min(wait, max(maxBackoff, p.opts.Interval))
-	return max(wait, retryAfter)
+	// One bad Retry-After value must not stop polling for days.
+	return max(wait, min(retryAfter, maxRetryAfter))
 }
 
 func classify(err error) (reason string, retryAfter time.Duration) {
@@ -198,6 +205,7 @@ func (p *Poller) State() State {
 	s := State{
 		Target:       p.opts.Target,
 		Attempted:    p.attempted,
+		Polls:        p.polls,
 		Duration:     p.duration,
 		KeyExpiresAt: p.keyExpiresAt,
 		Organization: p.organization,

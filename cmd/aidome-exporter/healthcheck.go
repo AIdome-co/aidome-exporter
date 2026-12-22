@@ -6,14 +6,16 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 )
 
 // healthcheck asks a running exporter whether it answers. The minimal image
 // has no shell, so the binary checks itself.
 //
-// Any answer below 500 counts: with TLS or a password on /metrics, the server
-// refuses this plain request, which still shows that it is serving.
+// For liveness, any answer below 500 counts: with TLS or a password on, the
+// server refuses this plain request, which still shows that it is serving.
+// A refusal says nothing about readiness, so /-/ready must answer 200.
 func healthcheck(ctx context.Context, url string, listen []string) error {
 	if url == "" {
 		if len(listen) == 0 {
@@ -41,7 +43,8 @@ func healthcheck(ctx context.Context, url string, listen []string) error {
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode >= http.StatusInternalServerError {
+	ready := strings.HasSuffix(req.URL.Path, "/-/ready")
+	if resp.StatusCode >= http.StatusInternalServerError || (ready && resp.StatusCode != http.StatusOK) {
 		return fmt.Errorf("status %d", resp.StatusCode)
 	}
 	return nil

@@ -139,6 +139,16 @@ func TestServe(t *testing.T) {
 	if code := run(context.Background(), []string{"healthcheck", "--web.listen-address=" + addr}, io.Discard); code != 0 {
 		t.Error("healthcheck failed")
 	}
+	if status, page := get(t, http.DefaultClient, request(t, "http://"+addr+"/")); status != http.StatusOK ||
+		!strings.Contains(page, "/metrics") {
+		t.Errorf("landing page = %d", status)
+	}
+	_, again := get(t, http.DefaultClient, request(t, "http://"+addr+"/metrics"))
+	for _, name := range []string{"promhttp_metric_handler_requests_total", "promhttp_metric_handler_errors_total", "aidome_exporter_polls_total"} {
+		if !strings.Contains(again, name) {
+			t.Errorf("%s is missing", name)
+		}
+	}
 	if strings.Contains(body, key) || strings.Contains(log.String(), key) {
 		t.Error("the key appears in metrics or logs")
 	}
@@ -187,8 +197,9 @@ func TestServeWithTLSAndPassword(t *testing.T) {
 	webConfig := writeFile("web.yml", []byte("tls_server_config:\n  cert_file: cert.pem\n  key_file: key.pem\n"+
 		"basic_auth_users:\n  prom: '"+string(hash)+"'\n"))
 
-	addr := freeAddress(t)
-	start(t, "--aidome.url="+aidome.URL, "--web.listen-address="+addr, "--web.config.file="+webConfig)
+	addr, health := freeAddress(t), freeAddress(t)
+	start(t, "--aidome.url="+aidome.URL, "--web.listen-address="+addr, "--web.config.file="+webConfig,
+		"--health.listen-address="+health)
 	client := donor.Client()
 	client.Transport.(*http.Transport).TLSClientConfig.MinVersion = tls.VersionTLS12
 
@@ -202,6 +213,34 @@ func TestServeWithTLSAndPassword(t *testing.T) {
 	}
 	if code := run(context.Background(), []string{"healthcheck", "--web.listen-address=" + addr}, io.Discard); code != 0 {
 		t.Error("healthcheck failed against TLS")
+	}
+	// A refusal is not readiness; the health listener answers for it.
+	if code := run(context.Background(), []string{"healthcheck", "--url=http://" + addr + "/-/ready"}, io.Discard); code == 0 {
+		t.Error("a refused readiness check passed")
+	}
+	waitFor(t, "http://"+health+"/-/ready", "ok")
+	if code := run(context.Background(), []string{"healthcheck", "--url=http://" + health + "/-/ready"}, io.Discard); code != 0 {
+		t.Error("readiness failed on the health listener")
+	}
+	if status, _ := get(t, http.DefaultClient, request(t, "http://"+health+"/metrics")); status != http.StatusNotFound {
+		t.Errorf("/metrics on the health listener = %d", status)
+	}
+}
+
+func TestCheckConfig(t *testing.T) {
+	t.Setenv("AIDOME_KEY", key)
+	out := &syncBuffer{}
+	if code := run(context.Background(), []string{"check-config", "--aidome.url=https://x.example.com"}, out); code != 0 {
+		t.Errorf("exit %d: %s", code, out)
+	}
+	for name, args := range map[string][]string{
+		"no url":     {"check-config"},
+		"missing ca": {"check-config", "--aidome.url=https://x.example.com", "--aidome.ca-file=/nonexistent"},
+	} {
+		t.Setenv("AIDOME_URL", "")
+		if code := run(context.Background(), args, io.Discard); code == 0 {
+			t.Errorf("%s: exit 0", name)
+		}
 	}
 }
 

@@ -40,24 +40,27 @@ var (
 	ageDesc      = health("cache_age_seconds", "Time since AIdome last answered successfully.")
 	expiryDesc   = health("token_expiry_timestamp_seconds", "When the key expires.")
 	rollupDesc   = health("rollup_updated_timestamp_seconds", "When AIdome last finished counting.")
+	pollsDesc    = health("polls_total", "Reads of AIdome, successful or not.")
+	skippedDesc  = health("skipped_series", "Series AIdome sent that are not published because they are unusable.")
 	targetDesc   = health("target_info", "The organization a target reads.", OrganizationLabel)
 	buildDesc    = prometheus.NewDesc(exporterPrefix+"build_info", "The exporter build.",
-		[]string{"version", "goversion", "contract_version"}, nil)
+		[]string{"version", "revision", "goversion", "contract_version"}, nil)
 )
 
 // Collector publishes health metrics and the contract metrics.
 type Collector struct {
-	states  []func() poller.State
-	allow   []string
-	version string
-	logger  *slog.Logger
-	warned  sync.Map
+	states   []func() poller.State
+	allow    []string
+	version  string
+	revision string
+	logger   *slog.Logger
+	warned   sync.Map
 }
 
 // New returns a Collector. allow lists the contract metrics to publish; empty
 // publishes all.
-func New(states []func() poller.State, allow []string, version string, logger *slog.Logger) *Collector {
-	return &Collector{states: states, allow: allow, version: version, logger: logger}
+func New(states []func() poller.State, allow []string, version, revision string, logger *slog.Logger) *Collector {
+	return &Collector{states: states, allow: allow, version: version, revision: revision, logger: logger}
 }
 
 // Describe sends nothing: the contract may gain metrics at any time, so the
@@ -74,27 +77,54 @@ type family struct {
 // Collect implements prometheus.Collector.
 func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	ch <- prometheus.MustNewConstMetric(buildDesc, prometheus.GaugeValue, 1,
-		c.version, runtime.Version(), "v"+strconv.Itoa(contract.SchemaVersion))
+		c.version, c.revision, runtime.Version(), "v"+strconv.Itoa(contract.SchemaVersion))
 
 	families := map[string]family{}
 	organizations := map[string]string{}
+	// published holds every metric name AIdome sent, to spot a misspelled
+	// entry in the allowlist once every target has answered.
+	published := map[string]bool{}
+	complete := true
 	for _, state := range c.states {
 		s := state()
 		c.collectHealth(ch, &s)
 		if s.Document == nil {
+			complete = false
 			continue
+		}
+		skipped := 0
+		for i := range s.Document.Metrics {
+			published[s.Document.Metrics[i].Name] = true
 		}
 		// Two keys of one organization would publish the same series twice.
 		if first, ok := organizations[s.Organization]; ok {
 			c.warnOnce("org:"+s.Target, "Two targets read the same organization; publishing it once",
 				"target", s.Target, "same_as", first)
-			continue
+			for i := range s.Document.Metrics {
+				if c.allowed(s.Document.Metrics[i].Name) {
+					skipped += len(s.Document.Metrics[i].Series)
+				}
+			}
+		} else {
+			organizations[s.Organization] = s.Target
+			for i := range s.Document.Metrics {
+				skipped += c.collectMetric(ch, families, s.Organization, &s.Document.Metrics[i])
+			}
 		}
-		organizations[s.Organization] = s.Target
-		for i := range s.Document.Metrics {
-			c.collectMetric(ch, families, s.Organization, &s.Document.Metrics[i])
+		ch <- prometheus.MustNewConstMetric(skippedDesc, prometheus.GaugeValue, float64(skipped), s.Target)
+	}
+	if complete {
+		for _, name := range c.allow {
+			if !published[name] {
+				c.warnOnce("allow:"+name, "metrics.allow names a metric AIdome does not send; check the spelling",
+					"metric", name)
+			}
 		}
 	}
+}
+
+func (c *Collector) allowed(name string) bool {
+	return len(c.allow) == 0 || slices.Contains(c.allow, name)
 }
 
 func (c *Collector) collectHealth(ch chan<- prometheus.Metric, s *poller.State) {
@@ -106,6 +136,7 @@ func (c *Collector) collectHealth(ch chan<- prometheus.Metric, s *poller.State) 
 		up = 1
 	}
 	gauge(upDesc, up)
+	ch <- prometheus.MustNewConstMetric(pollsDesc, prometheus.CounterValue, s.Polls, s.Target)
 	for _, reason := range poller.Reasons {
 		ch <- prometheus.MustNewConstMetric(errorsDesc, prometheus.CounterValue, s.Errors[reason], s.Target, reason)
 	}
@@ -126,14 +157,15 @@ func (c *Collector) collectHealth(ch chan<- prometheus.Metric, s *poller.State) 
 	}
 }
 
-func (c *Collector) collectMetric(ch chan<- prometheus.Metric, families map[string]family, organization string, m *contract.Metric) {
-	if len(c.allow) > 0 && !slices.Contains(c.allow, m.Name) {
-		return
+// collectMetric publishes one metric and returns how many series it skipped.
+func (c *Collector) collectMetric(ch chan<- prometheus.Metric, families map[string]family, organization string, m *contract.Metric) int {
+	if !c.allowed(m.Name) {
+		return 0
 	}
 	f, ok := families[m.Name]
 	if !ok {
 		if !c.usable(m) {
-			return
+			return len(m.Series)
 		}
 		f = family{
 			desc:   prometheus.NewDesc(m.Name, m.Help, append(slices.Clone(m.LabelNames), OrganizationLabel), nil),
@@ -144,13 +176,14 @@ func (c *Collector) collectMetric(ch chan<- prometheus.Metric, families map[stri
 	} else if f.kind != m.Type || !slices.Equal(f.labels, m.LabelNames) {
 		c.warnOnce("conflict:"+m.Name, "Targets define a metric differently; publishing the first definition",
 			"metric", m.Name)
-		return
+		return len(m.Series)
 	}
 
 	valueType := prometheus.CounterValue
 	if f.kind == contract.Gauge {
 		valueType = prometheus.GaugeValue
 	}
+	skipped := 0
 	seen := map[string]bool{}
 	for _, series := range m.Series {
 		values := make([]string, 0, len(f.labels)+1)
@@ -161,16 +194,19 @@ func (c *Collector) collectMetric(ch chan<- prometheus.Metric, families map[stri
 		id := strings.Join(values, "\xff")
 		if seen[id] || series.Value < 0 {
 			c.warnOnce("series:"+m.Name, "Skipping a repeated or negative series", "metric", m.Name)
+			skipped++
 			continue
 		}
 		seen[id] = true
 		metric, err := prometheus.NewConstMetric(f.desc, valueType, series.Value, values...)
 		if err != nil {
 			c.warnOnce("value:"+m.Name, "Skipping an unusable series", "metric", m.Name, "err", err)
+			skipped++
 			continue
 		}
 		ch <- metric
 	}
+	return skipped
 }
 
 // usable reports whether a metric definition can be published.
