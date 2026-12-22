@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aidome.co/schemas/telemetry/v1.schema.json",
+  "title": "AIdome telemetry contract v1",
+  "description": "GET /api/v1/telemetry/metrics. One organization's running totals, chosen by the key. Fields are only ever added; a removal means v2.",
+  "type": "object",
+  "required": ["schema_version", "generated_at", "organization_id", "rollup_updated_at", "key", "metrics"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "organization_id": {"type": "string", "minLength": 1},
+    "rollup_updated_at": {
+      "description": "When every source was last fully counted (the stalest source). Null until each source has been counted once. Alert if this is null or falls far behind generated_at.",
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "key": {
+      "type": "object",
+      "required": ["id", "expires_at"],
+      "properties": {
+        "id": {"type": "string"},
+        "expires_at": {"type": ["string", "null"], "format": "date-time"}
+      }
+    },
+    "metrics": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/metric"}
+    }
+  },
+  "$defs": {
+    "metric": {
+      "type": "object",
+      "required": ["name", "type", "unit", "help", "label_names", "series"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^aidome_[a-z0-9_]+$"},
+        "type": {"enum": ["counter", "gauge"]},
+        "unit": {"type": "string"},
+        "help": {"type": "string"},
+        "label_names": {"type": "array", "items": {"type": "string"}},
+        "series": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["labels", "value"],
+            "properties": {
+              "labels": {
+                "type": "object",
+                "additionalProperties": {"type": "string", "maxLength": 128}
+              },
+              "value": {"type": "number", "minimum": 0}
+            }
+          }
+        }
+      }
+    }
+  }
+}
