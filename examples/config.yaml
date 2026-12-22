@@ -1,0 +1,7 @@
+# Run with: aidome-exporter --config.file=config.yaml
+aidome_url: https://aidome.example.com
+targets:
+  - name: sales
+    key_env: AIDOME_KEY_SALES
+  - name: support
+    key_env: AIDOME_KEY_SUPPORT
