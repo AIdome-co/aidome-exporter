@@ -37,6 +37,15 @@ refused "no key Secret" --set aidome.url=https://aidome.example.com
 refused "no URL" --set aidome.existingSecret=keys
 refused "a key as a value" "${base[@]}" --set aidome.key=secret
 
+# A configuration without targets must still be given the key.
+rendered=$(helm template x "$chart" --kube-version 1.31.0 "${base[@]}" --set aidome.secretKey=token \
+  --set 'config.metrics.allow[0]=aidome_llm_calls_total')
+if ! grep -q "key_file: /etc/aidome-exporter/keys/token" <<<"$rendered"; then
+  echo "FAILED: an allowlist-only configuration has no key" >&2
+  exit 1
+fi
+echo "ok: allowlist-only configuration reads the key"
+
 rendered=$(helm template x "$chart" --kube-version 1.31.0 "${base[@]}")
 if grep -qE "runAsUser|runAsGroup|fsGroup" <<<"$rendered"; then
   echo "FAILED: a fixed ID would break OpenShift" >&2
