@@ -1,0 +1,19 @@
+# Copy .env.example to .env, put the organization key in ./secrets/aidome_key,
+# then run `docker compose up -d`.
+services:
+  aidome-exporter:
+    image: ghcr.io/aidome-co/aidome-exporter:${AIDOME_EXPORTER_VERSION:?set AIDOME_EXPORTER_VERSION in .env}
+    restart: unless-stopped
+    environment:
+      AIDOME_URL: ${AIDOME_URL:?set AIDOME_URL in .env}
+      AIDOME_KEY_FILE: /run/secrets/aidome_key
+    secrets: [aidome_key]
+    ports:
+      - "${AIDOME_EXPORTER_BIND:-127.0.0.1:9877}:9877"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+secrets:
+  aidome_key:
+    file: ${AIDOME_KEY_PATH:-./secrets/aidome_key}

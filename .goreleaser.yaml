@@ -1,0 +1,93 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+project_name: aidome-exporter
+
+before:
+  hooks:
+    - go mod verify
+
+builds:
+  - main: ./cmd/aidome-exporter
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [LICENSE, NOTICE, README.md]
+
+checksum:
+  name_template: checksums.txt
+
+nfpms:
+  - package_name: aidome-exporter
+    vendor: AIdome
+    maintainer: AIdome <noreply@github.com>
+    homepage: https://github.com/AIdome-co/aidome-exporter
+    description: Prometheus exporter for the AIdome Telemetry API.
+    license: Apache-2.0
+    formats: [deb, rpm]
+    bindir: /usr/bin
+    file_name_template: "{{ .ProjectName }}_{{ .Version }}_linux_{{ .Arch }}"
+    contents:
+      - src: packaging/systemd/aidome-exporter.service
+        dst: /usr/lib/systemd/system/aidome-exporter.service
+      - src: packaging/env/aidome-exporter.env
+        dst: /etc/aidome-exporter/aidome-exporter.env
+        type: config|noreplace
+        file_info:
+          mode: 0640
+      - src: LICENSE
+        dst: /usr/share/doc/aidome-exporter/LICENSE
+      - src: NOTICE
+        dst: /usr/share/doc/aidome-exporter/NOTICE
+    scripts:
+      postinstall: packaging/scripts/postinstall.sh
+      preremove: packaging/scripts/preremove.sh
+      postremove: packaging/scripts/postremove.sh
+
+dockers_v2:
+  - images: [ghcr.io/aidome-co/aidome-exporter]
+    tags:
+      - "{{ .Version }}"
+      - "{{ if not .Prerelease }}{{ .Major }}.{{ .Minor }}{{ end }}"
+      - "{{ if not .Prerelease }}latest{{ end }}"
+    platforms: [linux/amd64, linux/arm64]
+    labels:
+      org.opencontainers.image.title: aidome-exporter
+      org.opencontainers.image.description: Prometheus exporter for the AIdome Telemetry API.
+      org.opencontainers.image.source: https://github.com/AIdome-co/aidome-exporter
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.licenses: Apache-2.0
+
+# Signing and SBOMs write to public transparency logs, so the release workflow
+# skips both while the repository is private.
+sboms:
+  - artifacts: archive
+
+signs:
+  - cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args: [sign-blob, "--bundle=${signature}", "${artifact}", --yes]
+
+docker_signs:
+  - cmd: cosign
+    artifacts: any
+    args: [sign, "${artifact}@${digest}", --yes]
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot"
+
+# release-please creates the release and writes its notes.
+changelog:
+  disable: true
+release:
+  mode: keep-existing
