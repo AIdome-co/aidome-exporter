@@ -1,0 +1,6 @@
+{
+  "config": {
+    "MD013": false
+  },
+  "ignores": ["CHANGELOG.md", "CODE_OF_CONDUCT.md"]
+}

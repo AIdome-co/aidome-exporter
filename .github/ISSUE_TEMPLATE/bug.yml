@@ -1,0 +1,31 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not paste API keys, tokens or passwords. Report security problems privately (see SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Exporter version
+    validations:
+      required: true
+  - type: input
+    id: deployment
+    attributes:
+      label: How you run it
+      placeholder: binary, Docker, Compose, Helm, ...
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      render: text
