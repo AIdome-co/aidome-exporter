@@ -14,6 +14,7 @@
 | `--poll.timeout` | | `10s` | Time limit for one read. |
 | `--poll.staleness-limit` | | `5m` | How old values may be before they are dropped. |
 | `--web.listen-address` | | `:9877` | Where `/metrics` is served. |
+| `--health.listen-address` | | | Also serve the health checks here, without TLS or a password. |
 | `--web.config.file` | | | TLS and password, see [Security](security.md). |
 | `--log.level` | | `info` | `debug`, `info`, `warn` or `error`. |
 | `--log.format` | | `logfmt` | `logfmt` or `json`. |
@@ -25,14 +26,21 @@
 - `aidome-exporter` (or `serve`) runs the exporter.
 - `aidome-exporter healthcheck` exits 0 if a running exporter answers. Use
   `--url` when it does not listen on the default address.
+- `aidome-exporter check-config` validates the settings, keys and CA file, then
+  exits.
 
 ## Endpoints
 
 | Path | Meaning |
 | --- | --- |
+| `/` | A page linking to the metrics. |
 | `/metrics` | The metrics. |
 | `/-/healthy` | The process is serving. |
 | `/-/ready` | Every organization has been read at least once, or the read failed. |
+
+With TLS or a password on, a health check cannot sign in. Pass
+`--health.listen-address=127.0.0.1:9878` and point the check there. The Helm chart
+does this for its readiness probe.
 
 ## Configuration file
 

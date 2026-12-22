@@ -16,6 +16,13 @@ groups:
           severity: warning
         annotations:
           summary: "No current values from AIdome for target {{ $labels.target }}."
+      - alert: AidomeTotalsNotUpdating
+        expr: time() - aidome_exporter_rollup_updated_timestamp_seconds{job="aidome-exporter"} > 900
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AIdome has not updated the totals of target {{ $labels.target }} for 15 minutes."
       - alert: AidomeKeyExpiresSoon
         expr: aidome_exporter_token_expiry_timestamp_seconds - time() < 14 * 86400
         for: 1h

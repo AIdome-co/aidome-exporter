@@ -35,7 +35,7 @@ func up(target string, doc *contract.Document) func() poller.State {
 }
 
 func newCollector(allow []string, states ...func() poller.State) *Collector {
-	return New(states, allow, "test", slog.New(slog.DiscardHandler))
+	return New(states, allow, "test", "abc123", slog.New(slog.DiscardHandler))
 }
 
 func gather(t *testing.T, c prometheus.Collector) map[string]int {
@@ -153,5 +153,42 @@ func TestUnusableDataDoesNotBreakAScrape(t *testing.T) {
 	}
 	if got["aidome_new_gauge"] != 1 {
 		t.Errorf("aidome_new_gauge = %d series, want 1", got["aidome_new_gauge"])
+	}
+}
+
+func TestSkippedSeriesAreCounted(t *testing.T) {
+	series := []contract.Series{{Labels: map[string]string{}, Value: 1}}
+	bad := &contract.Document{OrganizationID: "o", Metrics: []contract.Metric{
+		{Name: "aidome_histogram", Type: "histogram", Series: series},
+		{Name: "aidome_new_gauge", Type: "gauge", Series: []contract.Series{{Value: -1}}},
+	}}
+	want := `
+# HELP aidome_exporter_skipped_series Series AIdome sent that are not published because they are unusable.
+# TYPE aidome_exporter_skipped_series gauge
+aidome_exporter_skipped_series{target="bad"} 2
+aidome_exporter_skipped_series{target="copy"} 2
+`
+	c := newCollector(nil, up("bad", bad), up("copy", bad))
+	if err := testutil.CollectAndCompare(c, strings.NewReader(want), "aidome_exporter_skipped_series"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestMisspelledAllowedNameIsReportedOnce(t *testing.T) {
+	var log strings.Builder
+	waiting := func() poller.State { return poller.State{Target: "late"} }
+	allow := []string{"aidome_llm_cost_usd_total", "aidome_llm_cots_total"}
+	logger := slog.New(slog.NewTextHandler(&log, nil))
+
+	// Nothing is said while a target has not answered: it may send the name.
+	gather(t, New([]func() poller.State{up("t", example(t)), waiting}, allow, "test", "r", logger))
+	if log.Len() != 0 {
+		t.Errorf("log = %s", log.String())
+	}
+	c := New([]func() poller.State{up("t", example(t))}, allow, "test", "r", logger)
+	gather(t, c)
+	gather(t, c)
+	if strings.Count(log.String(), "check the spelling") != 1 || !strings.Contains(log.String(), "aidome_llm_cots_total") {
+		t.Errorf("log = %s", log.String())
 	}
 }

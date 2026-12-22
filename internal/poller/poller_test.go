@@ -135,6 +135,10 @@ func TestBackoff(t *testing.T) {
 	if got := p.Poll(context.Background()); got != time.Hour {
 		t.Errorf("wait = %s, want the Retry-After", got)
 	}
+	f.err = &client.StatusError{Status: 429, RetryAfter: 72 * time.Hour}
+	if got := p.Poll(context.Background()); got != time.Hour {
+		t.Errorf("wait = %s, want the Retry-After cut to 1h", got)
+	}
 }
 
 func TestRunStops(*testing.T) {

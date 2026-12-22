@@ -35,16 +35,25 @@ upgrading the exporter.
 | Metric | Labels | Meaning |
 | --- | --- | --- |
 | `aidome_exporter_up` | `target` | 1 while there are current values. |
+| `aidome_exporter_polls_total` | `target` | Reads, successful or not. |
 | `aidome_exporter_scrape_errors_total` | `target`, `reason` | Failed reads. |
+| `aidome_exporter_skipped_series` | `target` | Series AIdome sent that cannot be published. Normally 0. |
 | `aidome_exporter_poll_duration_seconds` | `target` | Duration of the last read. |
 | `aidome_exporter_cache_age_seconds` | `target` | Time since the last successful read. |
 | `aidome_exporter_token_expiry_timestamp_seconds` | `target` | When the key expires. |
 | `aidome_exporter_rollup_updated_timestamp_seconds` | `target` | When AIdome last counted. |
 | `aidome_exporter_target_info` | `target`, `organization` | Which organization a target reads. |
-| `aidome_exporter_build_info` | `version`, `goversion`, `contract_version` | The build. |
+| `aidome_exporter_build_info` | `version`, `revision`, `goversion`, `contract_version` | The build. |
 
 `reason` is `auth`, `rate_limited`, `http`, `network`, `invalid_response` or
-`key`. The usual Go and process metrics are published too.
+`key`. The usual Go, process and `promhttp_metric_handler_*` metrics are
+published too.
+
+```promql
+# Share of reads that failed in the last hour
+sum by (target) (increase(aidome_exporter_scrape_errors_total[1h]))
+  / sum by (target) (increase(aidome_exporter_polls_total[1h]))
+```
 
 ## When AIdome cannot be read
 
@@ -56,4 +65,5 @@ upgrading the exporter.
 | Key refused | 0 | not published, at once |
 
 After repeated failures the exporter waits longer between reads, up to five
-minutes.
+minutes. It waits longer when
+AIdome asks for it with `Retry-After`, up to one hour.
