@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Copy a released multi-arch image to another registry, keeping its digest.
 #
-#   mirror-image.sh SOURCE DESTINATION VERSION [--latest]
+#   mirror-image.sh SOURCE DESTINATION VERSION [--minor] [--latest]
 #
-# SOURCE and DESTINATION are image names without a tag. A release that is not a
-# pre-release also gets its MAJOR.MINOR tag, and --latest adds "latest".
+# SOURCE and DESTINATION are image names without a tag. --minor also moves the
+# MAJOR.MINOR tag and --latest moves "latest"; pass them only for the newest
+# release they stand for.
 # With SIGN=true the copy is signed with cosign.
 set -euo pipefail
 
 if [[ $# -lt 3 ]]; then
-  echo "usage: $0 SOURCE DESTINATION VERSION [--latest]" >&2
+  echo "usage: $0 SOURCE DESTINATION VERSION [--minor] [--latest]" >&2
   exit 2
 fi
 source=$1
@@ -17,12 +18,13 @@ destination=$2
 version=$3
 
 tags=(--tag "$destination:$version")
-if [[ $version != *-* ]]; then
-  tags+=(--tag "$destination:${version%.*}")
-  if [[ ${4:-} == --latest ]]; then
-    tags+=(--tag "$destination:latest")
-  fi
-fi
+for flag in "${@:4}"; do
+  case $flag in
+    --minor) tags+=(--tag "$destination:${version%.*}") ;;
+    --latest) tags+=(--tag "$destination:latest") ;;
+    *) echo "unknown option: $flag" >&2; exit 2 ;;
+  esac
+done
 
 docker buildx imagetools create "${tags[@]}" "$source:$version"
 

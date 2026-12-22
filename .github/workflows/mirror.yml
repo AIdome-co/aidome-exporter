@@ -56,9 +56,16 @@ jobs:
         run: |
           [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
-          # Only the newest release may move "latest".
+          # An older release must not move "latest" or MAJOR.MINOR backwards.
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')
+          line=${TAG%.*}
+          newest_in_line=$(grep -E "^${line//./\\.}\.[0-9]+$" <<< "$releases" | sort -V | tail -n 1 || true)
+          flags=""
+          if [[ $newest_in_line == "$TAG" ]]; then flags="--minor"; fi
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-          if [[ $latest == "$TAG" ]]; then echo "LATEST=--latest" >> "$GITHUB_ENV"; fi
+          if [[ $latest == "$TAG" ]]; then flags="$flags --latest"; fi
+          echo "TAG_FLAGS=$flags" >> "$GITHUB_ENV"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: env.SIGN == 'true'
@@ -73,7 +80,8 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
-          scripts/mirror-image.sh "$SOURCE" "docker.io/$DOCKERHUB_NAMESPACE/aidome-exporter" "$VERSION" "${LATEST:-}"
+          read -ra flags <<< "$TAG_FLAGS"
+          scripts/mirror-image.sh "$SOURCE" "docker.io/$DOCKERHUB_NAMESPACE/aidome-exporter" "$VERSION" "${flags[@]}"
       - name: Quay.io
         if: ${{ !cancelled() && env.QUAY_USERNAME != '' }}
         env:
@@ -82,7 +90,8 @@ jobs:
           echo "$QUAY_TOKEN" | docker login quay.io --username "$QUAY_USERNAME" --password-stdin
           # A robot account is named "namespace+robot".
           namespace=${QUAY_NAMESPACE:-${QUAY_USERNAME%%+*}}
-          scripts/mirror-image.sh "$SOURCE" "quay.io/$namespace/aidome-exporter" "$VERSION" "${LATEST:-}"
+          read -ra flags <<< "$TAG_FLAGS"
+          scripts/mirror-image.sh "$SOURCE" "quay.io/$namespace/aidome-exporter" "$VERSION" "${flags[@]}"
       - name: Sign in to AWS
         if: ${{ !cancelled() && env.AWS_ROLE_ARN != '' && env.ECR_PUBLIC_ALIAS != '' }}
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
@@ -94,7 +103,8 @@ jobs:
         run: |
           aws ecr-public get-login-password --region us-east-1 |
             docker login public.ecr.aws --username AWS --password-stdin
-          scripts/mirror-image.sh "$SOURCE" "public.ecr.aws/$ECR_PUBLIC_ALIAS/aidome-exporter" "$VERSION" "${LATEST:-}"
+          read -ra flags <<< "$TAG_FLAGS"
+          scripts/mirror-image.sh "$SOURCE" "public.ecr.aws/$ECR_PUBLIC_ALIAS/aidome-exporter" "$VERSION" "${flags[@]}"
 
   packages:
     name: apt and yum repository
