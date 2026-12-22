@@ -43,6 +43,7 @@ jobs:
       contents: write
       packages: write
       id-token: write # keyless signing
+      attestations: write # build provenance
     env:
       TAG: ${{ needs.release-please.outputs.tag_name }}
     steps:
@@ -71,6 +72,11 @@ jobs:
           args: release --clean ${{ github.event.repository.private && '--skip=sign,sbom' || '' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      # GitHub keeps attestations for public repositories only, on this plan.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-checksums: dist/checksums.txt
       - name: Build and upload the offline bundles
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,3 +98,19 @@ jobs:
           helm push dist/chart/*.tgz oci://ghcr.io/aidome-co/charts
           # Also attached to the release, for clusters without registry access.
           gh release upload "$TAG" dist/chart/*.tgz
+
+  mirror:
+    name: Mirror
+    needs: [release-please, publish]
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    # actionlint does not read the newer '$/' form yet.
+    uses: ./.github/workflows/mirror.yml # zizmor: ignore[self-repository]
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      QUAY_TOKEN: ${{ secrets.QUAY_TOKEN }}
+      CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}

@@ -8,3 +8,6 @@ home: https://github.com/AIdome-co/aidome-exporter
 sources:
   - https://github.com/AIdome-co/aidome-exporter
 kubeVersion: ">=1.25.0-0"
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/category: monitoring-logging
