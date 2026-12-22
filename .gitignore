@@ -1,0 +1,18 @@
+# Build output
+/aidome-exporter
+/bin/
+/dist/
+coverage.out
+*.test
+
+# Local configuration and secrets
+/config.yaml
+.env
+*.key
+*.pem
+*_key.txt
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
