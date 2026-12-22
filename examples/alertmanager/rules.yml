@@ -1,0 +1,25 @@
+# Alert rules for Prometheus; Alertmanager delivers what they raise.
+groups:
+  - name: aidome-exporter
+    rules:
+      - alert: AidomeExporterMissing
+        expr: absent(aidome_exporter_up{job="aidome-exporter"})
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Prometheus gets nothing from the AIdome exporter.
+      - alert: AidomeExporterNoData
+        expr: aidome_exporter_up{job="aidome-exporter"} == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No current values from AIdome for target {{ $labels.target }}."
+      - alert: AidomeKeyExpiresSoon
+        expr: aidome_exporter_token_expiry_timestamp_seconds - time() < 14 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The AIdome key of target {{ $labels.target }} expires soon."

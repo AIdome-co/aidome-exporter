@@ -112,3 +112,17 @@ func TestAllowedHTTP(t *testing.T) {
 		}
 	}
 }
+
+// The published example must keep loading.
+func TestExampleFile(t *testing.T) {
+	cfg, err := Load(Options{
+		File:   "../../examples/config.yaml",
+		Getenv: env(map[string]string{"AIDOME_KEY_SALES": "a", "AIDOME_KEY_SUPPORT": "b"}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Targets) != 2 {
+		t.Errorf("targets = %d", len(cfg.Targets))
+	}
+}
