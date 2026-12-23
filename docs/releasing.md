@@ -45,4 +45,14 @@ from the Actions tab with its tag.
 
 - Make the repository public first. While it is private, the release skips
   signatures, the SBOM and build provenance.
-- After the release, make the `ghcr.io` image and chart packages public.
+- Enable Dependency graph under **Settings → Advanced Security** so the
+  Dependency review check can run. Do not bypass the check if the graph is off.
+- With the built-in `GITHUB_TOKEN`, the Release Please pull request may wait
+  for workflow approval. Bring the release PR up to date with `main`, approve
+  the workflows to run, and wait for CI and the required review before merging.
+- Verify the organization permits GHCR package creation. The publish job uses
+  `GITHUB_TOKEN` with `packages: write`; no separate registry token is needed.
+- After the release, make both GHCR packages public:
+  `ghcr.io/aidome-co/aidome-exporter` and
+  `ghcr.io/aidome-co/charts/aidome-exporter`. Verify an anonymous image pull
+  and Helm chart pull for the release version (without the leading `v`).
