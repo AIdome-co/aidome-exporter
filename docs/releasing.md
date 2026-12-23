@@ -20,7 +20,12 @@ its settings exist under **Settings → Secrets and variables → Actions**.
 Before turning a target on:
 
 - **Docker Hub and Quay.io:** create the `aidome-exporter` repository, public,
-  and a token that can write to it.
+  and a token that can write to it. The Quay.io mirror is
+  `quay.io/aidome/aidome-exporter`; `QUAY_NAMESPACE` can be omitted when the
+  robot username starts with `aidome+`.
+- **Cloudsmith:** use the public open-source repository
+  `aidome/aidome-exporter-oss` as `CLOUDSMITH_REPOSITORY`, and a service account
+  API key with Write access to that repository as `CLOUDSMITH_API_KEY`.
 - **Amazon ECR Public:** create the `aidome-exporter` repository, and an IAM role
   that trusts GitHub's OpenID Connect provider for this subject only:
   `repo:AIdome-co@218230882/aidome-exporter@1500469020:ref:refs/heads/main`.
