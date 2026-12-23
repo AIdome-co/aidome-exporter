@@ -17,6 +17,10 @@ helm install aidome-exporter oci://ghcr.io/aidome-co/charts/aidome-exporter \
 
 All settings are in [`values.yaml`](../../deploy/helm/aidome-exporter/values.yaml).
 
+To pull the container image from Quay.io once the release is mirrored, add
+`--set image.repository=quay.io/aidome/aidome-exporter` to the Helm command.
+The chart itself is still hosted on GHCR.
+
 With the Prometheus Operator, add `--set serviceMonitor.enabled=true` and, for
 alerts, `--set prometheusRule.enabled=true`. Set `serviceMonitor.labels` to
 match your Prometheus selector.
@@ -47,4 +51,5 @@ and the next poll uses it.
 ## Argo CD
 
 Edit [`application.yaml`](../../deploy/argocd/application.yaml), create the
-namespace and Secret, then `kubectl apply -f application.yaml`.
+namespace and Secret, then `kubectl apply -f application.yaml`. For the Quay.io
+mirror, set `image.repository` under `spec.source.helm.valuesObject`.

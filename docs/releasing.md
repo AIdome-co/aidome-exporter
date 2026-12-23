@@ -20,7 +20,12 @@ its settings exist under **Settings → Secrets and variables → Actions**.
 Before turning a target on:
 
 - **Docker Hub and Quay.io:** create the `aidome-exporter` repository, public,
-  and a token that can write to it.
+  and a token that can write to it. The Quay.io mirror is
+  `quay.io/aidome/aidome-exporter`; `QUAY_NAMESPACE` can be omitted when the
+  robot username starts with `aidome+`.
+- **Cloudsmith:** use the public open-source repository
+  `aidome/aidome-exporter-oss` as `CLOUDSMITH_REPOSITORY`, and a service account
+  API key with Write access to that repository as `CLOUDSMITH_API_KEY`.
 - **Amazon ECR Public:** create the `aidome-exporter` repository, and an IAM role
   that trusts GitHub's OpenID Connect provider for this subject only:
   `repo:AIdome-co@218230882/aidome-exporter@1500469020:ref:refs/heads/main`.
@@ -40,4 +45,14 @@ from the Actions tab with its tag.
 
 - Make the repository public first. While it is private, the release skips
   signatures, the SBOM and build provenance.
-- After the release, make the `ghcr.io` image and chart packages public.
+- Enable Dependency graph under **Settings → Advanced Security** so the
+  Dependency review check can run. Do not bypass the check if the graph is off.
+- With the built-in `GITHUB_TOKEN`, the Release Please pull request may wait
+  for workflow approval. Bring the release PR up to date with `main`, approve
+  the workflows to run, and wait for CI and the required review before merging.
+- Verify the organization permits GHCR package creation. The publish job uses
+  `GITHUB_TOKEN` with `packages: write`; no separate registry token is needed.
+- After the release, make both GHCR packages public:
+  `ghcr.io/aidome-co/aidome-exporter` and
+  `ghcr.io/aidome-co/charts/aidome-exporter`. Verify an anonymous image pull
+  and Helm chart pull for the release version (without the leading `v`).

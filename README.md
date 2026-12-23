@@ -42,6 +42,8 @@ from memory and never calls AIdome.
 | AWS ECS | [ecs](docs/install/ecs.md) | Terraform plan only; not yet verified on AWS |
 | Without internet access | [air-gapped](docs/install/air-gapped.md) | yes, the Docker bundle |
 
+Free APT and YUM package hosting is provided by [Cloudsmith](https://cloudsmith.com).
+
 ## Documentation
 
 - [Configuration](docs/configuration.md)

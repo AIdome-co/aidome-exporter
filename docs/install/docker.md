@@ -19,3 +19,6 @@ docker run -d --name aidome-exporter \
 
 Replace `VERSION` with a release, without the leading `v`. `docker ps` shows the
 container as `healthy` once the built-in health check passes.
+
+Once the release has been mirrored to Quay.io, you can use
+`quay.io/aidome/aidome-exporter:VERSION` instead of the GHCR image.
