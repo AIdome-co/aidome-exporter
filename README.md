@@ -54,3 +54,5 @@ from memory and never calls AIdome.
 ## License
 
 [Apache-2.0](LICENSE)
+
+Free APT and YUM package hosting is provided by [Cloudsmith](https://cloudsmith.com).
