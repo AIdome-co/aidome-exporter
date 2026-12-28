@@ -80,7 +80,6 @@ signs:
 
 docker_signs:
   - cmd: cosign
-    artifacts: any
     args: [sign, "${artifact}@${digest}", --yes]
 
 snapshot:
