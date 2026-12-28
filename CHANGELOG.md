@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/AIdome-co/aidome-exporter/compare/v0.1.0...v0.1.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* use default Docker image signing artifacts ([#14](https://github.com/AIdome-co/aidome-exporter/issues/14)) ([b7c3aa4](https://github.com/AIdome-co/aidome-exporter/commit/b7c3aa43b98ce003b23b44792afc389e6fdcff9a))
+
 ## 0.1.0 (2026-12-23)
 
 
