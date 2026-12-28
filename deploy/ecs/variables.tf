@@ -54,7 +54,7 @@ variable "key_kms_key_arn" {
 variable "image" {
   description = "Image to run. Mirror it to ECR if the tasks cannot reach ghcr.io."
   type        = string
-  default     = "ghcr.io/aidome-co/aidome-exporter:0.1.0" # x-release-please-version
+  default     = "ghcr.io/aidome-co/aidome-exporter:0.1.1" # x-release-please-version
 }
 
 variable "repository_credentials_secret_arn" {
